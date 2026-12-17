@@ -1,21 +1,28 @@
+# Extensions Workspace — Common Development Log
+
+Central log tracking changes across both browser extension projects in this workspace:
+
+- **Next_Play** (`Course Auto Player & Notifier`) → [Next_Play/LOG.md](Next_Play/LOG.md)
+- **Autofill Vault** (`Autofill Vault`) → [autofill-vault/LOG.md](autofill-vault/LOG.md)
 
 ---
 
-## 2026-12-17 — Auto-Advance Presentations After 2 Seconds
-- **Requirement:** For presentation / reading / non-quiz sections, automatically click the **Next** button after 2 seconds instead of pausing for manual action.
-- **Changes Made (`Next_Play/content.js`):**
-  - Added `PRESENTATION_NEXT_DELAY_MS = 2000` and reduced `POLL_INTERVAL_MS` to `1000`.
-  - Added `isQuizSection()` (checks viewer URL segments, active title for `quiz`/`assessment`, and non-sidebar quiz/assessment DOM elements) so quizzes and assessments still stop and show the popup/notification.
-  - Added `isExplicitVideoUrl()` vs `isExplicitNonVideoUrl()` handling in `handleTopFrame()`:
-    - Quizzes/assessments -> show in-page popup + Chrome notification and wait for user.
-    - Presentations / readings / PDFs / HTML modules (`isExplicitNonVideoUrl()` and not a quiz) -> automatically schedule **Next** click 2 seconds after entering the section.
-    - Video routes without `<video>` after the 4s mount grace period -> show the non-video fallback warning instead of skipping blindly.
+## Timeline Across Projects
 
----
+### 2026-12-08 — `autofill-vault` Initial Build (`v1.0.0`)
+- Built the Manifest V3 **Autofill Vault** extension (`manifest.json`, `scripts/content.js`, `popup/*`, `test.html`, `README.md`, `whatToDo.md`) with passive form learning, synonym/partial matching, and local `chrome.storage.local` vault management.
+- Details: [autofill-vault/LOG.md](autofill-vault/LOG.md)
 
-## 2026-12-17 — Restrict Popups & Notifications Strictly to Quizzes
-- **Requirement:** Show popups/notifications **only** when the section is a quiz/assessment.
-- **Changes Made (`Next_Play/content.js`):**
-  - Replaced `notifyNonVideoSection()` with `notifyQuizSection()`, guarded by `isQuizSection()`.
-  - Removed the `NotAllowedError` autoplay popup in `tryPlayVideo()` and the fallback non-video popup on `/viewer/video/` routes after `VIDEO_MOUNT_GRACE_MS`.
-  - Added `isElementVisible(el)` check in `hasQuizDomIndicators()` so hidden DOM elements do not trigger false quiz alerts.
+### 2026-12-17 — `Next_Play` Initial Setup & Brave Manifest Fix
+- Diagnosed Brave's `EOF while parsing a value at line 1 column 0` error (empty unsaved `manifest.json` on disk) and verified valid UTF-8 JSON.
+- Implemented MV3 `v1.1` automation for `*.onwingspan.com`: auto-injection into open tabs on install/reload, handling already-ended videos, iframe video status relay, and visible quiz/non-video alerts.
+- Details: [Next_Play/LOG.md](Next_Play/LOG.md)
+
+### 2026-12-17 — `Next_Play` Next Button, Presentation & Quiz-Only Updates
+- Fixed Next button detection on Infosys Springboard (`mat-sidenav-content` false exclusion, `opacity: 0` hover controls, bounded retries, and `mattooltip`/`fonticon` fallbacks).
+- Added 2-second auto-advance for presentation/reading sections (`PRESENTATION_NEXT_DELAY_MS = 2000`) with quiz/video cancellation guards.
+- Restricted in-page popups and Chrome notifications strictly to quiz/assessment sections.
+- Details: [Next_Play/LOG.md](Next_Play/LOG.md)
+
+### 2026-12-17 — Workspace Log Organization
+- Split project-specific logs into [Next_Play/LOG.md](Next_Play/LOG.md) and [autofill-vault/LOG.md](autofill-vault/LOG.md), keeping [LOG.md](LOG.md) as the shared workspace index and timeline.
