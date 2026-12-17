@@ -1,0 +1,28 @@
+{
+    "manifest_version": 3,
+    "name": "Course Auto Player & Notifier",
+    "version": "1.1",
+    "description": "Auto-plays Infosys Springboard videos, clicks Next when finished, and alerts on quizzes/non-video sections.",
+    "permissions": [
+        "notifications",
+        "scripting"
+    ],
+    "host_permissions": [
+        "*://*.onwingspan.com/*"
+    ],
+    "background": {
+        "service_worker": "background.js"
+    },
+    "content_scripts": [
+        {
+            "matches": [
+                "*://*.onwingspan.com/*"
+            ],
+            "js": [
+                "content.js"
+            ],
+            "all_frames": true,
+            "run_at": "document_idle"
+        }
+    ]
+}
