@@ -4,8 +4,9 @@
         window.__nextPlayCleanup();
     }
 
-    const POLL_INTERVAL_MS = 1500;
+    const POLL_INTERVAL_MS = 1000;
     const VIDEO_MOUNT_GRACE_MS = 4000;
+    const PRESENTATION_NEXT_DELAY_MS = 2000;
     const NEXT_CLICK_DELAY_ENDED_ON_LOAD_MS = 500;
     const NEXT_CLICK_DELAY_ON_ENDED_MS = 1500;
     const NEXT_PRIMARY_ICONS = new Set([
@@ -30,6 +31,7 @@
     let lastNextClickAt = 0;
     let frameHasVideo = false;
     let pendingNextTimer = null;
+    let pendingNextReason = "";
     let lastFrameVideoState = "";
 
     function log(...args) {
@@ -172,6 +174,10 @@
         return window.location.pathname.includes("/viewer/");
     }
 
+    function isExplicitVideoUrl() {
+        return window.location.pathname.toLowerCase().includes("/viewer/video/");
+    }
+
     function isExplicitNonVideoUrl() {
         const path = window.location.pathname.toLowerCase();
         if (!path.includes("/viewer/")) return false;
@@ -179,11 +185,28 @@
     }
 
     function hasQuizDomIndicators() {
-        return Boolean(
-            document.querySelector(
-                "[class*='quiz' i], [class*='assessment' i], ws-viewer-quiz, app-quiz, .quiz-container"
-            )
+        const candidates = document.querySelectorAll(
+            "[class*='quiz' i], [class*='assessment' i], ws-viewer-quiz, app-quiz, .quiz-container"
         );
+        for (const el of candidates) {
+            if (!isInsideSidebarOrAccordion(el) && isElementVisible(el)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function isQuizSection() {
+        const path = window.location.pathname.toLowerCase();
+        if (/(\/|-|_)(quiz|assessment|hands-on|assignment|survey)(\/|-|_|$)/.test(path)) {
+            return true;
+        }
+        const activeTitle =
+            document.querySelector(".active-lesson, .lesson-title, h1, h2")?.textContent?.trim() || "";
+        if (/\b(quiz|assessment)\b/i.test(activeTitle)) {
+            return true;
+        }
+        return hasQuizDomIndicators();
     }
 
     function getCurrentSectionKey() {
@@ -248,23 +271,14 @@
         document.body.appendChild(banner);
     }
 
-    function notifyNonVideoSection() {
-        if (notifiedCurrentSection) return;
+    function notifyQuizSection() {
+        if (notifiedCurrentSection || !isQuizSection()) return;
         notifiedCurrentSection = true;
 
-        const isQuiz =
-            window.location.pathname.toLowerCase().includes("quiz") ||
-            window.location.pathname.toLowerCase().includes("assessment") ||
-            hasQuizDomIndicators();
+        const title = "Action Required: Quiz / Assessment";
+        const text = "This section is a quiz or assessment. Please complete it yourself.";
 
-        const title = isQuiz
-            ? "Action Required: Quiz / Assessment"
-            : "Action Required: Non-Video Section";
-        const text = isQuiz
-            ? "This section is a quiz or assessment. Please complete it yourself."
-            : "This section is not a video. Please complete it yourself.";
-
-        log("Non-video section detected -> notifying user:", title);
+        log("Quiz section detected -> notifying user:", title);
         showInPagePopup(title, text);
 
         safeSendMessage({
@@ -289,6 +303,14 @@
         return false;
     }
 
+    function cancelPendingNextTimer(reasonFilter = "") {
+        if (!pendingNextTimer) return;
+        if (reasonFilter && pendingNextReason !== reasonFilter) return;
+        clearTimeout(pendingNextTimer);
+        pendingNextTimer = null;
+        pendingNextReason = "";
+    }
+
     function canTriggerNext() {
         if (pendingNextTimer) return false;
         if (nextClickAttempts >= MAX_NEXT_ATTEMPTS_PER_SECTION) return false;
@@ -296,10 +318,12 @@
         return true;
     }
 
-    function scheduleNextClick(delayMs) {
+    function scheduleNextClick(delayMs, reason = "video") {
         if (!canTriggerNext()) return;
+        pendingNextReason = reason;
         pendingNextTimer = setTimeout(() => {
             pendingNextTimer = null;
+            pendingNextReason = "";
             nextClickAttempts += 1;
             lastNextClickAt = Date.now();
             const clicked = clickNext();
@@ -330,12 +354,6 @@
                     log("Direct play() blocked or failed:", err?.name || err);
                     if (err?.name === "AbortError") {
                         autoPlayedCurrentSection = false;
-                    } else if (err?.name === "NotAllowedError" && isTopFrame) {
-                        showInPagePopup(
-                            "Autoplay Blocked by Brave",
-                            "Click Play once (or allow Autoplay for infyspringboard.onwingspan.com in Brave site settings).",
-                            true
-                        );
                     }
                 });
             }
@@ -412,10 +430,7 @@
             lastNextClickAt = 0;
             frameHasVideo = false;
             removePopup();
-            if (pendingNextTimer) {
-                clearTimeout(pendingNextTimer);
-                pendingNextTimer = null;
-            }
+            cancelPendingNextTimer();
         }
 
         const videoEl = findVideoElement();
@@ -426,25 +441,47 @@
             if (isVideoEnded(videoEl)) {
                 if (canTriggerNext()) {
                     log("Video is already finished -> scheduling Next click.");
-                    scheduleNextClick(NEXT_CLICK_DELAY_ENDED_ON_LOAD_MS);
+                    scheduleNextClick(NEXT_CLICK_DELAY_ENDED_ON_LOAD_MS, "video");
                 }
-            } else if (videoEl.paused) {
-                tryPlayVideo(videoEl);
+            } else {
+                cancelPendingNextTimer("presentation");
+                if (videoEl.paused) {
+                    tryPlayVideo(videoEl);
+                }
             }
             return;
         }
 
         // If a child iframe reported a video, let the iframe handle playback & ended notification
-        if (frameHasVideo) return;
+        if (frameHasVideo) {
+            cancelPendingNextTimer("presentation");
+            return;
+        }
 
-        // Wait a short grace period on video routes so slow SPA renders don't cause false popups
+        // Wait a short grace period on video routes so slow SPA renders don't cause false actions
         const elapsed = Date.now() - sectionStartedAt;
-        const shouldNotifyImmediately = isExplicitNonVideoUrl() || hasQuizDomIndicators();
 
-        if (shouldNotifyImmediately && elapsed >= 800) {
-            notifyNonVideoSection();
-        } else if (!shouldNotifyImmediately && elapsed >= VIDEO_MOUNT_GRACE_MS) {
-            notifyNonVideoSection();
+        if (isQuizSection()) {
+            cancelPendingNextTimer("presentation");
+            if (elapsed >= 800) {
+                notifyQuizSection();
+            }
+            return;
+        }
+
+        if (isExplicitNonVideoUrl()) {
+            // Presentation / reading / PDF / HTML module -> auto-click Next after 2 seconds
+            if (elapsed >= 600 && canTriggerNext()) {
+                const remainingMs = Math.max(0, PRESENTATION_NEXT_DELAY_MS - elapsed);
+                log(`Presentation / non-quiz section detected -> clicking Next in ${remainingMs}ms.`);
+                scheduleNextClick(remainingMs, "presentation");
+            }
+            return;
+        }
+
+        if (isExplicitVideoUrl() && elapsed >= VIDEO_MOUNT_GRACE_MS) {
+            // No popup for non-quiz sections; keep waiting quietly for video mount
+            return;
         }
     }
 
@@ -461,11 +498,12 @@
 
         if (message.status === "PRESENT") {
             frameHasVideo = true;
+            cancelPendingNextTimer("presentation");
         } else if (message.status === "ENDED") {
             frameHasVideo = true;
             if (canTriggerNext()) {
                 log("Child frame reported video ended -> scheduling Next click.");
-                scheduleNextClick(NEXT_CLICK_DELAY_ENDED_ON_LOAD_MS);
+                scheduleNextClick(NEXT_CLICK_DELAY_ENDED_ON_LOAD_MS, "video");
             }
         }
     }

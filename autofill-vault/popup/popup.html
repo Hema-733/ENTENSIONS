@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Autofill Vault</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <div class="title-row">
+      <h1>⚡ Autofill Vault</h1>
+      <label class="switch" title="Toggle Auto-Learn">
+        <input type="checkbox" id="learnToggle" checked />
+        <span class="slider"></span>
+      </label>
+    </div>
+    <p id="statusText" class="status">Auto-learn is ON</p>
+  </header>
+
+  <div id="fileWarning" class="file-warning hidden">
+    Local <code>file://</code> access is disabled. Open your browser's Extensions page → <strong>Autofill Vault → Details</strong> and turn on <strong>Allow access to file URLs</strong> (or test on <code>http://localhost</code>).
+  </div>
+
+  <div class="search-box">
+    <input type="text" id="searchInput" placeholder="Search saved questions or answers..." />
+  </div>
+
+  <main id="vaultList" class="vault-list"></main>
+
+  <footer>
+    <span id="countBadge">0 fields saved</span>
+    <button id="clearAllBtn" class="danger-btn">Clear Vault</button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

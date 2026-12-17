@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Autofill Vault",
+  "version": "1.0.0",
+  "description": "Learns form answers as you type and suggests autofill options on matching questions.",
+  "permissions": ["storage"],
+  "action": {
+    "default_popup": "popup/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["scripts/content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}
